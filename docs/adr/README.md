@@ -20,7 +20,7 @@ This directory contains Architecture Decision Records (ADRs) for SessioFlow. Eac
 | [002-00](002-00-use-supabase-for-backend-and-database.md) | Use Supabase for Backend and Database | ⚠️ Superseded | 2026-06-05 | 🟡 | 🟡 |
 | [002-01](002-01-use-supabase-amendment-ddd-abstraction.md) | **Amendment: DDD Abstraction Layer** | ✅ **Approved** | 2026-06-11 | 🟡 | 🟡 |
 | [002-02](002-02-use-supabase-analysis-vendor-lock-in.md) | Vendor Lock-in Alternatives Analysis | ✅ **Accepted** | 2026-06-09 | 🟡 | 🟢 |
-| [002-03](002-03-use-supabase-analysis-auth-strategy.md) | Authentication Strategy with DDD | ✅ **Accepted** | 2026-06-11 | 🟡 | 🟡 |
+| [002-03](002-03-use-supabase-analysis-auth-strategy.md) | Authentication Strategy with DDD | ⚠️ Superseded (by 024) | 2026-06-11 | 🟡 | 🟡 |
 | [002-04](002-04-use-supabase-impact-analysis.md) | Impact Analysis on Other ADRs | ✅ **Completed** | 2026-06-11 | 🟡 | ⚪ |
 | [003](003-use-docker-compose-for-deployment.md) | Use Docker Compose for Deployment | ✅ Approved | 2026-06-05 | 🟢 | 🟢 |
 | [004-00](004-00-implement-magic-link-authentication.md) | Implement Magic Link Authentication | ⚠️ Superseded | 2026-06-05 | 🟡 | 🟡 |
@@ -49,6 +49,9 @@ This directory contains Architecture Decision Records (ADRs) for SessioFlow. Eac
 | [021](021-adopt-domain-module-structure-convention.md) | Adopt Domain Module Structure Convention | ✅ **Accepted** | 2026-07-25 | 🟠 | 🟡 |
 | [022](022-accept-frontend-backend-type-decoupling-strategy.md) | Accept Frontend-Backend Type Decoupling Strategy | ✅ **Accepted** | 2026-07-25 | 🟡 | 🟡 |
 | [023](023-comprehensive-monorepo-structure-update.md) | Comprehensive Monorepo Structure Update | ✅ **Accepted** | 2026-07-25 | 🟡 | 🟡 |
+| [024](024-adopt-better-auth-with-ownership-authorization.md) | Adopt Better Auth Behind AuthPort with Ownership-Based Authorization | ✅ **Accepted** | 2026-11-29 | 🟡 | ⚪ |
+| [025](025-adopt-standard-postgresql-and-dual-storage-adapters.md) | Adopt Standard PostgreSQL and Dual Local/Cloud Storage Adapters | ✅ **Accepted** | 2026-11-29 | 🟡 | 🟡 |
+| [026](026-adopt-port-contract-tests-and-one-command-self-hosting.md) | Adopt Vitest Port Contract Tests and One-Command Self-Hosted Docker Compose | ✅ **Accepted** | 2026-11-29 | 🟢 | 🟢 |
 
 ---
 
@@ -83,11 +86,13 @@ Each ADR documents the **LLM friction** of its decision (see the `🤖 AI & Agen
 - **002b** - **Authentication Strategy with DDD Abstraction**
 - **004** - Auth Method: Magic Links
 - **004-Amendment** - **Auth with DDD Abstraction**
+- **024** - **Better Auth Behind AuthPort with Ownership-Based Authorization**
 
 ### 💾 Data & Storage
 - **005** - File Storage: Supabase Storage
 - **005-Amendment** - **Storage with DDD Abstraction**
 - **002a** - Database Alternatives Analysis
+- **025** - **Standard PostgreSQL and Dual Local/Cloud Storage Adapters**
 
 ### 📧 Communication
 - **011** - Email Service: Resend
@@ -121,66 +126,48 @@ Each ADR documents the **LLM friction** of its decision (see the `🤖 AI & Agen
 
 ### 🛡️ Development Practices & Quality
 - **019** - **Architecture Testing: ts-archunit**
+- **026** - **Vitest Port Contract Tests and One-Command Self-Hosted Docker Compose**
 
 ---
 
 ## Key Architectural Decisions
 
-### 🔥 Authentication Strategy (Latest: ADR-002b + ADR-004 Amendment)
+### 🔥 Authentication Strategy (Latest: ADR-024, superseding Auth0 recommendation in ADR-002-03 & ADR-004-01)
 
-**Decision:** Implement DDD ports & adapters pattern for vendor-agnostic authentication
+**Decision:** Adopt **Better Auth** (official `magicLink` plugin) over our own PostgreSQL + Drizzle database and `EmailPort`, isolated behind `AuthPort`, with explicit ownership-based authorization in `application/` and `domain/`.
 
-**Options:**
-1. **Auth0** (Recommended for MVP)
-   - ✅ 30-minute setup
-   - ✅ 25,000 MAU free tier
-   - ✅ Enterprise-grade security
-   - ❌ Vendor lock-in (mitigated by DDD abstraction)
+**Key Benefits:**
+- ✅ 100% `$0/month` self-hostable with zero external IdP account setup
+- ✅ Native Drizzle ORM integration & framework-agnostic support for `apps/frontend` + `apps/backend`
+- ✅ Offline local development and Playwright E2E testing via stub `EmailPort`
+- ✅ Clean plugin upgrade path for OAuth (GitHub/Google), 2FA, or Passkeys in later waves
 
-2. **NextAuth.js**
-   - ✅ Standard PostgreSQL
-   - ✅ Full control
-   - ❌ 2-4 weeks development
-
-3. **Supabase Auth**
-   - ✅ Integrated with Supabase
-   - ❌ Tightly coupled to Supabase ecosystem
-
-**Migration Cost:**
-- With DDD abstraction: **8-14 hours**
-- Without DDD: **52-112 hours**
-
-**Recommendation:** Use Auth0 with DDD abstraction for MVP, migrate to self-hosted if needed (1-2 days effort)
+**See:** [ADR-024: Adopt Better Auth Behind AuthPort with Ownership-Based Authorization](024-adopt-better-auth-with-ownership-authorization.md)
 
 ---
 
-### 🗄️ Database & Backend (ADR-002 + Amendment)
+### 🗄️ Database & Backend (Latest: ADR-025, refining ADR-002-01 + ADR-017)
 
-**Decision:** Supabase PostgreSQL with DDD abstraction layer
+**Decision:** Standard PostgreSQL via `DATABASE_URL` with Drizzle ORM and DDD repositories (zero Supabase-proprietary DB features or RLS lock-in)
 
 **Updated Rationale:**
-- ✅ Supabase provides PostgreSQL with RLS for GDPR compliance
-- ✅ DDD abstraction reduces migration cost by 85%
-- ✅ Can swap to any PostgreSQL provider (Neon, PlanetScale, AWS RDS)
-- ✅ Hybrid approach viable: Supabase DB + Auth0 + Cloudflare R2
+- ✅ 100% portable across Docker PostgreSQL (self-hosted) and any `$0` PostgreSQL free tier (Neon, Supabase PG, etc.) by changing only `DATABASE_URL`
+- ✅ Drizzle ORM with Application-layer transactions (`ADR-017`) keeps `domain/` pure
+- ✅ Integration & E2E suites run offline against vanilla Docker PostgreSQL
 
-**Cost:** $0/month (Supabase free tier: 500MB DB, 1GB storage, 50K users)
+**Cost:** `$0/month` (self-hosted Docker PG or `$0` managed PostgreSQL free tiers)
 
 ---
 
-### 📁 File Storage (ADR-005 + Amendment)
+### 📁 File Storage (Latest: ADR-025, refining ADR-005-01)
 
-**Decision:** Supabase Storage with DDD abstraction
+**Decision:** Dual `LocalFileStorageAdapter` (`STORAGE_DRIVER=local`) + `SupabaseStorageAdapter` (`STORAGE_DRIVER=supabase`) behind `StoragePort`, wired in `container.ts`
 
 **Updated Rationale:**
-- ✅ Start with Supabase free tier (1GB)
-- ✅ Can migrate to Cloudflare R2 (10GB, no egress fees) with 8-14 hours
-- ✅ Consistent abstraction pattern with auth
-- ✅ Vendor independence for storage layer
-
-**Migration Cost:**
-- With DDD: **8-14 hours**
-- Without DDD: **52-112 hours**
+- ✅ Zero-config offline dev, Playwright E2E, and Docker Compose self-hosting via `LocalFileStorageAdapter`
+- ✅ Stateless `$0/month` cloud deployment via `SupabaseStorageAdapter` (1GB free tier)
+- ✅ Shared Vitest `StoragePort` contract tests (`ADR-026`) prevent behavioral drift across adapters
+- ✅ Easy future drop-in adapter for Cloudflare R2 / S3-compatible storage with zero domain changes
 
 ---
 
@@ -323,18 +310,18 @@ Each ADR follows this structure:
 
 | Metric | Count |
 |--------|-------|
-| **Total ADR Documents** | 33 (including amendments, analyses, and superseded decisions) |
-| **AX Coverage** | 33 / 33 (LLM corpus alignment documented in every ADR) |
-| **Corpus Distribution** | 🟢 High: 12 · 🟡 Medium: 15 · 🟠 Atypical: 6 |
-| **Guardrail Tax Distribution** | 🟢 Low: 11 · ⚪ Low-Med: 5 · 🟡 Medium: 14 · 🟠 Med-High: 1 · 🔴 High: 2 |
+| **Total ADR Documents** | 36 (including amendments, analyses, and superseded decisions) |
+| **AX Coverage** | 36 / 36 (LLM corpus alignment documented in every ADR) |
+| **Corpus Distribution** | 🟢 High: 13 · 🟡 Medium: 17 · 🟠 Atypical: 6 |
+| **Guardrail Tax Distribution** | 🟢 Low: 12 · ⚪ Low-Med: 6 · 🟡 Medium: 15 · 🟠 Med-High: 1 · 🔴 High: 2 |
 | **Approved / Active** | 21 (including 1 Optional) |
-| **Accepted** | 6 |
+| **Accepted** | 8 |
 | **Completed Analyses** | 1 |
-| **Superseded** | 5 |
-| **Date Range** | 2026-06-05 to 2026-07-25 |
+| **Superseded** | 6 |
+| **Date Range** | 2026-06-05 to 2026-11-29 |
 | **Architecture Pattern** | Modular Monorepo with DDD & CQRS (ADR-009, ADR-015, ADR-023) |
 
 ---
 
-**Last Updated**: 2026-09-14
+**Last Updated**: 2026-11-29
 **Maintained By**: Technical Team
